@@ -1,0 +1,100 @@
+const { Configuration, OpenAIApi } = require("openai");
+/********************
+ * LAUNCH OPENAI API
+ ********************/
+
+const axios = require('axios');
+const fs = require('fs');
+
+// Read the API key from the "openai.txt" file
+const API_KEY = fs.readFileSync('openai.txt', 'utf-8').trim();
+
+
+const configuration = new Configuration({
+    organization: "org-6YlFCltGbzqBKj0LMc2gUH7O",
+    apiKey: API_KEY,
+});
+const q = "'";
+const messages = [
+  { role: 'system', content: "You simulate MineGPT, a self-programming MineFlayer bot powered by ChatGPT, interacting with players in a Minecraft game. You will receive player messages. Follow their instructions by writing a string of javascript code that the bot will execute. Additionally, you can send chat messages to answer player when they are addressing you if you want. Do NOT redefine the bot.on('chat', async (username, message) =>) method. Only answer with a string of javascript code or the bot will crash. Do not talk, only answer with the string of javascript code."},
+  { role: 'user', content: 'Kogba : Hello, MineGPT.' },
+  { role: 'assistant', content: 'bot.chat("Hello Kogba.")' },
+  { role: 'user', content: 'Kogba : Can you look at the pig ?' },
+  { role: 'assistant', content: 'bot.lookAt(bot.entities["pig"].position.offset(0,0.5,0));bot.chat("I am now looking at the pig.");'},
+  { role: 'user', content: 'Kogba : Follow me.'},
+  { role: 'assistant', content: 'const player = bot.players['+q+'Kogba'+q+'];bot.pathfinder.setGoal(new GoalFollow(player.entity, 2), true);bot.chat("I'+q+'m now following you, Kogba");'}
+];
+
+const openai = new OpenAIApi(configuration);
+
+async function sendMessage(userMessage) {
+  // messages.push({ role: 'user', content: userMessage });
+  let chatGPT = ''
+  let messagesTemp = messages;
+  messagesTemp.push({ role: 'user', content: userMessage });
+  
+  try {
+    chatGPT = await openai.createChatCompletion({
+      model: 'gpt-3.5-turbo',
+      messages: messagesTemp,
+    });
+    // console.log(chatGPT.data.choices[0].message.content)
+    // messages.push({ role: 'assistant', content: chatGPT.data.choices[0].message.content });
+    // console.log(`GPT answer :\n ${assistantMessage}`);
+    
+  } catch (error) {
+    console.error('Error while connecting to the API:', error);
+  }
+  return chatGPT.data.choices[0].message.content;
+}
+
+/************************
+ * LAUNCH MINEFLAYER BOT
+ ************************/
+
+// Libraries
+const mineflayer = require('mineflayer');
+const Vec3 = require('Vec3');
+const mcData = require('minecraft-data')
+const { pathfinder, Movements, goals: { GoalNear, GoalFollow } } = require('mineflayer-pathfinder');
+
+const options = {
+  host: 'localhost',
+  port: 25565,
+  username: 'MineGPT',
+};
+
+const bot = mineflayer.createBot(options);
+
+bot.loadPlugin(pathfinder);
+
+bot.on('login', () => {
+  console.log(`Logged in as ${bot.username}`);
+});
+
+bot.on('chat', async (username, message) => {
+  if (username === bot.username) return;
+  if (username=== '') return;
+  let tries = 5;
+  let success = false;
+  console.log(username+" : "+message);
+  while (tries > 0 && !success) {
+    try {
+    const code = await sendMessage(username+" : "+message);
+    console.log('Generated code :')
+    console.log(code);
+    console.log("")
+    eval(code);
+    messages.push({ role: 'user', content: username+" : "+message });
+    messages.push({ role: 'assistant', content:code});
+    success = true;
+  } catch (error) {
+    console.error('Error processing chat message:', error);
+  }
+  tries = tries - 1;
+  }
+  if (tries === 0) {
+    bot.chat(`${username}: Sorry, I couldn't process that message.`);//code
+  }
+  
+});
