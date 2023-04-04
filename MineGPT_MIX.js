@@ -93,8 +93,8 @@ const { pathfinder, Movements, goals: { GoalNear, GoalFollow, GoalBlock } } = re
 console.log("debug libraries");
 
 const options = {
-  host: 'localhost',
-  port: 25565,
+  host: 'raytexh.aternos.me',
+  port: 11006,
   username: 'MineGPT',
 };
 
@@ -130,7 +130,7 @@ bot.on('chat', async (username, message) => {
         try {
             eval(code);
         } catch(e) {
-            alert(e);
+            console.error(e);
         }
         
         if (messages.length === 18) { // Supprime les 8e et 9e messages (qui ne sont pas des messages de bases) quand la taille atteint 18
