@@ -42,16 +42,21 @@ const configuration = new Configuration({
     organization: "org-6YlFCltGbzqBKj0LMc2gUH7O",
     apiKey: API_KEY,
 });
+
 const q = "'";
-const messages = [
+
+const base_messages = [
   { role: 'system', content: "You simulate MineGPT, a self-programming MineFlayer bot powered by ChatGPT, interacting with players in a Minecraft game. You will receive player messages. Follow their instructions by writing a string of javascript code that the bot will execute. Additionally, you can send chat messages to answer player when they are addressing you if you want. Do NOT redefine the bot.on('chat', async (username, message) =>) method. Only answer with a string of javascript code or the bot will crash. Do not talk, only answer with the string of javascript code."},
-  { role: 'user', content: 'Kogba : Hello, MineGPT.' },
-  { role: 'assistant', content: 'bot.chat("Hello Kogba.")' },
+  { role: 'user', content: 'Kogba : Defend me from mobs.' },
+  { role: 'assistant', content: `const attackMobs = () => Object.values(bot.entities).filter(entity => entity.kind === 'Hostile mobs' && bot.entity.position.distanceTo(entity.position) < 8).forEach(target => bot.pvp.attack(target)); setInterval(attackMobs, 500);`},
   { role: 'user', content: 'Kogba : Can you look at the pig ?' },
-  { role: 'assistant', content: 'bot.lookAt(bot.entities["pig"].position.offset(0,0.5,0));bot.chat("I am now looking at the pig.");'},
+  { role: 'assistant', content: 'const pigEntity = bot.nearestEntity(entity => entity.type === '+q+'mob'+q+' && entity.mobType === '+q+'Pig'+q+');if (pigEntity) {const { x, y, z } = pigEntity.position;bot.lookAt(new Vec3(x, y + 1,5, z), true);} //adjust offset to the height of eyes'},
   { role: 'user', content: 'Kogba : Follow me.'},
   { role: 'assistant', content: 'const player = bot.players['+q+'Kogba'+q+'];bot.pathfinder.setGoal(new GoalFollow(player.entity, 2), true);bot.chat("I'+q+'m now following you, Kogba");'}
 ];
+
+
+const messages = base_messages;
 
 const openai = new OpenAIApi(configuration);
 
@@ -80,10 +85,12 @@ async function sendMessage(userMessage) {
 // Libraries
 const mineflayer = require('mineflayer');
 const Vec3 = require('vec3').Vec3;
-const mcData = require('minecraft-data')
+const mcData = require('minecraft-data');
+const pvp = require('mineflayer-pvp').plugin;
 const blockFinderPlugin = require('mineflayer-blockfinder')(mineflayer);
 const collectBlock = require('mineflayer-collectblock').plugin;
 const { pathfinder, Movements, goals: { GoalNear, GoalFollow, GoalBlock } } = require('mineflayer-pathfinder');
+console.log("debug libraries");
 
 const options = {
   host: 'localhost',
@@ -97,14 +104,18 @@ bot.loadPlugin(pathfinder);
 bot.loadPlugin(mcData);
 bot.loadPlugin(blockFinderPlugin);
 bot.loadPlugin(collectBlock);
+bot.loadPlugin(pvp);
+console.log("debug loading");
 
 bot.on('login', () => {
   console.log(`Logged in as ${bot.username}`);
 });
 
+
 bot.on('chat', async (username, message) => {
   if (username === bot.username) return;
   if (username=== '') return;
+
   let tries = 5;
   let success = false;
   console.log(username+" : "+message);
@@ -116,7 +127,16 @@ bot.on('chat', async (username, message) => {
         console.log('Generated code :')
         console.log(code);
         console.log("")
-        eval(code);
+        try {
+            eval(code);
+        } catch(e) {
+            alert(e);
+        }
+        
+        if (messages.length === 18) { // Supprime les 8e et 9e messages (qui ne sont pas des messages de bases) quand la taille atteint 18
+            messages.splice(7, 2);
+        }
+        
         messages.push({ role: 'user', content: username+" : "+message.substring(5) });
         messages.push({ role: 'assistant', content:code});
     } catch (error) {
