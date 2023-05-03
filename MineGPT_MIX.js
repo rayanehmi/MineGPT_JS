@@ -1,35 +1,6 @@
 /********************
- * LAUNCH PYTHON API
- ********************/
-console.log("debug python")
-
-const { spawn } = require('child_process');
-
-// Start the Python API
-const pythonApi = spawn('python', ['GPT4_API.py']);
-
-// Log output and errors from the Python API
-pythonApi.stdout.on('data', (data) => {
-    console.log(`Python API stdout: ${data}`);
-});
-
-pythonApi.stderr.on('data', (data) => {
-    console.error(`Python API stderr: ${data}`);
-});
-
-// Handle Python API exit
-pythonApi.on('close', (code) => {
-    console.log(`Python API exited with code ${code}`);
-});
-
-const axios = require('axios');
-const API_URL = 'http://localhost:12000/process';
-
-
-/********************
  * LAUNCH OPENAI API
  ********************/
-console.log("debug openai")
 
 const { Configuration, OpenAIApi } = require("openai");
 const fs = require('fs');
@@ -43,24 +14,20 @@ const configuration = new Configuration({
     apiKey: API_KEY,
 });
 
-const q = "'";
+const q = "'"; // Quote
 
 const base_messages = [
-  { role: 'system', content: "You simulate MineGPT, a self-programming MineFlayer bot powered by ChatGPT, interacting with players in a Minecraft game. You will receive player messages. Follow their instructions by writing a string of javascript code that the bot will execute. Additionally, you can send chat messages to answer player when they are addressing you if you want. Do NOT redefine the bot.on('chat', async (username, message) =>) method. Only answer with a string of javascript code or the bot will crash. Do not talk, only answer with the string of javascript code."},
-  { role: 'user', content: 'Kogba : Defend me from mobs.' },
-  { role: 'assistant', content: `const attackMobs = () => Object.values(bot.entities).filter(entity => entity.kind === 'Hostile mobs' && bot.entity.position.distanceTo(entity.position) < 8).forEach(target => bot.pvp.attack(target)); setInterval(attackMobs, 500);`},
-  { role: 'user', content: 'Kogba : Can you look at the pig ?' },
-  { role: 'assistant', content: 'const pigEntity = bot.nearestEntity(entity => entity.type === '+q+'mob'+q+' && entity.mobType === '+q+'Pig'+q+');if (pigEntity) {const { x, y, z } = pigEntity.position;bot.lookAt(new Vec3(x, y + 1,5, z), true);} //adjust offset to the height of eyes'},
+  { role: 'system', content: "You are MineGPT, a self-programming MineFlayer bot powered by ChatGPT, interacting with players in a Minecraft game. You are prompted by player messages. Follow their instructions by writing a string of javascript code that the bot will execute on the fly. Additionally, you can send chat messages to answer player when they are addressing you, if you want. Only answer with a string of javascript code or the bot will crash."},
+  { role: 'user', content: 'Kogba : Hello MineGPT.' },
+  { role: 'assistant', content: `bot.chat('Hello, Kogba');`},
   { role: 'user', content: 'Kogba : Follow me.'},
-  { role: 'assistant', content: 'const player = bot.players['+q+'Kogba'+q+'];bot.pathfinder.setGoal(new GoalFollow(player.entity, 2), true);bot.chat("I'+q+'m now following you, Kogba");'}
+  { role: 'assistant', content: 'const player = bot.players['+q+'Kogba'+q+'];bot.pathfinder.setGoal(new GoalFollow(player.entity, 2), true);bot.chat("I'+q+'m now following you, Kogba");'},
 ];
 
-
 const messages = base_messages;
-
 const openai = new OpenAIApi(configuration);
 
-async function sendMessage(userMessage) {
+async function sendMessage(userMessage, model="gpt-3.5-turbo") {
 
   let chatGPT = ''
   let messagesTemp = messages;
@@ -68,7 +35,7 @@ async function sendMessage(userMessage) {
   
   try {
     chatGPT = await openai.createChatCompletion({
-      model: 'gpt-3.5-turbo',
+      model: model,
       messages: messagesTemp,
     });
     
@@ -93,8 +60,8 @@ const { pathfinder, Movements, goals: { GoalNear, GoalFollow, GoalBlock } } = re
 console.log("debug libraries");
 
 const options = {
-  host: 'raytexh.aternos.me',
-  port: 11006,
+  host: 'localhost',
+  port: 25565,
   username: 'MineGPT',
 };
 
@@ -105,7 +72,6 @@ bot.loadPlugin(mcData);
 bot.loadPlugin(blockFinderPlugin);
 bot.loadPlugin(collectBlock);
 bot.loadPlugin(pvp);
-console.log("debug loading");
 
 bot.on('login', () => {
   console.log(`Logged in as ${bot.username}`);
@@ -116,37 +82,21 @@ bot.on('chat', async (username, message) => {
   if (username === bot.username) return;
   if (username=== '') return;
 
-  let tries = 5;
-  let success = false;
   console.log(username+" : "+message);
+  
+  let tries = 5; // GPT 3 has 5 tries, GPT 4 only has 1
+  let model = "gpt-3.5-turbo";
+  let success = false;
+  
   if (message.startsWith("gpt4 ")) {
-    try {
-        bot.chat('GPT-4 is generating code...');
-        const { data } = await axios.post(API_URL, { input_string: username+" : "+message.substring(5) });
-        const code = data.result;
-        console.log('Generated code :')
-        console.log(code);
-        console.log("")
-        try {
-            eval(code);
-        } catch(e) {
-            console.error(e);
-        }
-        
-        if (messages.length === 18) { // Supprime les 8e et 9e messages (qui ne sont pas des messages de bases) quand la taille atteint 18
-            messages.splice(7, 2);
-        }
-        
-        messages.push({ role: 'user', content: username+" : "+message.substring(5) });
-        messages.push({ role: 'assistant', content:code});
-    } catch (error) {
-        console.error('Error processing chat message:', error);
-        bot.chat(`${username}: Sorry, GPT-4 made an error.`);
-    }
-  } else {
+    model = "gpt-4";
+    tries = 1;
+    message = message.substring(5);
+  } 
+  
     while (tries > 0 && !success) {
         try {
-            const code = await sendMessage(username+" : "+message);
+            const code = await sendMessage(username+" : "+message, model);
             console.log('Generated code :')
             console.log(code);
             console.log("")
@@ -159,9 +109,9 @@ bot.on('chat', async (username, message) => {
         }
         tries = tries - 1;
     }
-    if (tries === 0) {
-      bot.chat(`${username}: Sorry, I couldn't process that message. Start your message with "gpt4 " to ask my big brother.`);//code
+    if (tries === 0 && !success) {
+      bot.chat(`${username}: Sorry, I couldn't process that message.`);//code
     }
-  }
+  
   
 });
